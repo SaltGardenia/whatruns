@@ -52,6 +52,7 @@ describe("scan: evil fixture", () => {
       "privileged-container",
       "executable-path-setting",
       "nested-git-repo",
+      "uses-sudo",
     ]) {
       expect(ids, id).toContain(id);
     }

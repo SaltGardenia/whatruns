@@ -5,6 +5,7 @@ import { hiddenComment, invisibleText } from "./hidden-text.ts";
 import { remoteFetch } from "./network.ts";
 import { obfuscation } from "./obfuscation.ts";
 import { pipeToShell } from "./pipe-to-shell.ts";
+import { elevatedCommand } from "./privilege.ts";
 import { hardcodedSecret } from "./secrets.ts";
 import { unpinnedRunner } from "./unpinned.ts";
 
@@ -18,6 +19,7 @@ export const COMMAND_RULES: CommandRule[] = [
   remoteFetch,
   unpinnedRunner,
   hardcodedSecret,
+  elevatedCommand,
 ];
 
 /** Rules evaluated against text loaded into an AI agent's context. */

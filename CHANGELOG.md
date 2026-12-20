@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The `uses-sudo` rule flags commands that elevate privileges with `sudo`,
+  `doas`, `pkexec`, `runas` or `Start-Process -Verb RunAs`.
+
 ## [0.1.0] - 2026-12-20
 
 First public release.
