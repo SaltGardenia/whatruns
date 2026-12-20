@@ -12,6 +12,7 @@ import { git } from "./git.ts";
 import { githubActions } from "./github-actions.ts";
 import { jetbrains } from "./jetbrains.ts";
 import { kiro } from "./kiro.ts";
+import { opencode } from "./opencode.ts";
 import { packages } from "./packages.ts";
 import { shellEnv } from "./shell-env.ts";
 import { vscode } from "./vscode.ts";
@@ -42,6 +43,7 @@ export const SURFACES: Surface[] = [
   packages,
   git,
   githubActions,
+  opencode,
 ];
 
 export function surfaceById(id: string): Surface | undefined {
