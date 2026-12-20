@@ -1,5 +1,13 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import {
+  type Baseline,
+  BaselineError,
+  createBaseline,
+  loadBaseline,
+  parseBaseline,
+  serializeBaseline,
+} from "./baseline.ts";
 import { ConfigError, emptyConfig, loadConfig, parseConfig, type WhatrunsConfig } from "./config.ts";
 import { diff } from "./diff.ts";
 import { GitError, GitRefSource } from "./git-source.ts";
@@ -26,8 +34,12 @@ Options
       --fail-on <sev>      Exit 1 if a finding is at or above: info|low|medium|high|critical|none (default: high)
   -s, --surface <ids>      Only scan these surfaces (comma separated, repeatable)
       --only-findings      Text output: hide execution points without findings
-      --no-config          Ignore the repository's .whatruns.yml (use for untrusted repos)
+      --no-config          Ignore the repository's .whatruns.yml and baseline (use for untrusted repos)
       --config <file>      Use this config file instead of the repository's
+      --baseline <file>    Report findings recorded in this baseline as suppressed
+                           (default: .whatruns-baseline.json in the scanned directory, if present)
+      --write-baseline <file>
+                           Record the current findings in a baseline file and exit 0
       --no-color           Disable colors (also honours NO_COLOR)
       --head <ref>         diff: compare against this git ref instead of the working tree
   -h, --help               Show help
@@ -56,7 +68,7 @@ export function run(argv: string[], io: CliIO = defaultIO): number {
   try {
     return main(argv, io);
   } catch (err) {
-    if (err instanceof UsageError || err instanceof ConfigError) {
+    if (err instanceof UsageError || err instanceof ConfigError || err instanceof BaselineError) {
       io.stderr(`whatruns: ${err.message}\n`);
       if (err instanceof UsageError) io.stderr("Run `whatruns --help` for usage.\n");
       return 2;
@@ -107,7 +119,18 @@ function main(argv: string[], io: CliIO): number {
   const failOn = resolveFailOn(values["fail-on"], config);
   const surfaces = resolveSurfaces(values.surface);
 
-  const report = scan(source, { config, surfaces, root: target });
+  const writeTo = values["write-baseline"];
+  if (writeTo) {
+    // Record everything the config does not already ignore; never filter by an existing baseline.
+    const current = scan(source, { config, surfaces, root: target });
+    const baseline = createBaseline(current);
+    writeFileSync(writeTo, serializeBaseline(baseline));
+    io.stderr(`whatruns: wrote ${current.findings.length} finding(s) to ${writeTo}\n`);
+    return 0;
+  }
+
+  const baseline = resolveBaseline(values, () => loadBaseline(source));
+  const report = scan(source, { config, baseline, surfaces, root: target });
   emit(io, values.output, render(report, format, { color, onlyFindings: values["only-findings"], failOn }));
   return exceeds(report, failOn) ? 1 : 0;
 }
@@ -116,6 +139,7 @@ function runDiff(args: string[], values: Values, io: CliIO, format: Format, colo
   const [baseRef, path = ".", extra] = args;
   if (!baseRef) throw new UsageError("diff needs a base ref, e.g. `whatruns diff origin/main`");
   if (extra) throw new UsageError(`unexpected argument "${extra}"`);
+  if (values["write-baseline"]) throw new UsageError("--write-baseline is not valid with `whatruns diff`");
   if (!existsSync(path) || !statSync(path).isDirectory()) throw new UsageError(`"${path}" is not a directory`);
 
   let base: GitRefSource;
@@ -127,12 +151,13 @@ function runDiff(args: string[], values: Values, io: CliIO, format: Format, colo
     if (err instanceof GitError) throw new UsageError(err.message);
     throw err;
   }
-  // Trust the base side's config, never the head's: a PR must not be able to silence itself.
+  // Trust the base side's config and baseline, never the head's: a PR must not be able to silence itself.
   const config = resolveConfig(values, () => loadConfig(base));
+  const baseline = resolveBaseline(values, () => loadBaseline(base));
   const failOn = resolveFailOn(values["fail-on"], config);
   const surfaces = resolveSurfaces(values.surface);
 
-  const report = diff(base, head, { config, surfaces, root: path });
+  const report = diff(base, head, { config, baseline, surfaces, root: path });
   emit(io, values.output, render(report, format, { color, onlyFindings: values["only-findings"], failOn }));
   return exceeds(report, failOn) ? 1 : 0;
 }
@@ -150,6 +175,8 @@ function parseCli(argv: string[]) {
       "only-findings": { type: "boolean" },
       "no-config": { type: "boolean" },
       config: { type: "string" },
+      baseline: { type: "string" },
+      "write-baseline": { type: "string" },
       "no-color": { type: "boolean" },
       head: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -167,6 +194,15 @@ function resolveConfig(values: Values, loadRepoConfig: () => WhatrunsConfig): Wh
   }
   if (values["no-config"]) return emptyConfig();
   return loadRepoConfig();
+}
+
+function resolveBaseline(values: Values, loadRepoBaseline: () => Baseline | undefined): Baseline | undefined {
+  if (values.baseline) {
+    if (!existsSync(values.baseline)) throw new UsageError(`baseline file "${values.baseline}" not found`);
+    return parseBaseline(readFileSync(values.baseline, "utf8"), values.baseline);
+  }
+  if (values["no-config"]) return undefined;
+  return loadRepoBaseline();
 }
 
 function resolveFailOn(flag: string | undefined, config: WhatrunsConfig): Severity | "none" {

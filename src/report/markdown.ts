@@ -27,7 +27,9 @@ export function renderMarkdown(report: ScanReport): string {
   const out: string[] = [];
   out.push(`### whatruns: ${counts.length ? counts.join(" · ") : "✅ no findings"}`);
   out.push("");
-  const suppressed = report.suppressed.length ? ` ${report.suppressed.length} finding(s) suppressed by config.` : "";
+  const suppressed = report.suppressed.length
+    ? ` ${report.suppressed.length} finding(s) suppressed by config or baseline.`
+    : "";
   if (report.diff) {
     out.push(
       `Changes from \`${cell(report.diff.base)}\` to \`${cell(report.diff.head)}\`: ` +

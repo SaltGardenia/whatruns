@@ -4,6 +4,17 @@
  *   import { scan, FsSource } from "whatruns";
  *   const report = scan(new FsSource("."));
  */
+export {
+  BASELINE_FILE,
+  type Baseline,
+  type BaselineEntry,
+  BaselineError,
+  createBaseline,
+  findingIdentity,
+  loadBaseline,
+  parseBaseline,
+  serializeBaseline,
+} from "./baseline.ts";
 export { emptyConfig, loadConfig, parseConfig, type WhatrunsConfig } from "./config.ts";
 export { type DiffOptions, diff } from "./diff.ts";
 export { GitError, GitRefSource } from "./git-source.ts";

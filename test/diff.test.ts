@@ -3,9 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createBaseline, serializeBaseline } from "../src/baseline.ts";
 import { run } from "../src/cli.ts";
 import { diff } from "../src/diff.ts";
 import { GitError, GitRefSource } from "../src/git-source.ts";
+import { scan } from "../src/scan.ts";
 import { FsSource } from "../src/source.ts";
 
 let repo: string;
@@ -91,6 +93,18 @@ describe("diff", () => {
   it("compares the working tree against a ref", () => {
     const report = diff(new GitRefSource(repo, "main"), new FsSource(repo));
     expect(report.findings.map((f) => f.ruleId)).toEqual(["pipe-to-shell"]);
+  });
+
+  it("CLI: ignores a baseline that only exists in head", () => {
+    git("checkout", "-q", "-b", "feature-baseline", "feature");
+    const headReport = scan(new GitRefSource(repo, "feature"));
+    write(".whatruns-baseline.json", serializeBaseline(createBaseline(headReport)));
+    git("add", "-A");
+    git("commit", "-q", "-m", "baseline everything");
+    git("checkout", "-q", "feature");
+    const r = cli("diff", "main", repo, "--head", "feature-baseline");
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("pipe-to-shell");
   });
 
   it("CLI: uses the base config, not the head config", () => {

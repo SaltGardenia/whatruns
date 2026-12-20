@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import picomatch from "picomatch";
+import { type Baseline, baselineMatcher } from "./baseline.ts";
 import { emptyConfig, matchIgnore, type WhatrunsConfig } from "./config.ts";
+import { referencedScripts, resolveReference } from "./follow.ts";
 import { COMMAND_RULES, CONTENT_RULES } from "./rules/index.ts";
 import type { FileSource } from "./source.ts";
 import { SURFACES } from "./surfaces/index.ts";
@@ -25,6 +27,10 @@ export interface ScanOptions {
   surfaces?: string[];
   /** Config to apply. Defaults to an empty config (callers load it explicitly). */
   config?: WhatrunsConfig;
+  /** Check the scripts and package.json scripts that commands run, one level deep (default: true). */
+  followScripts?: boolean;
+  /** Known findings to report as suppressed (see `whatruns --write-baseline`). */
+  baseline?: Baseline;
   /** Override the surfaces list entirely (for tests / plugins). */
   surfaceList?: Surface[];
   /** Display root for the report. */
@@ -99,38 +105,55 @@ export function scan(source: FileSource, options: ScanOptions = {}): ScanReport 
     surface.scanTree?.({ paths, read }, emit);
   }
 
-  // Command rules.
+  // Command rules, on the command itself and on the scripts it runs (one level deep).
   const invisible = CONTENT_RULES.find((r) => r.id === "invisible-unicode");
-  for (const exec of executions) {
-    if (!exec.command) continue;
+  const checkCommand = (text: string, exec: ExecutionPoint, file: string, line: number | undefined): Finding[] => {
+    const out: Finding[] = [];
     for (const rule of COMMAND_RULES) {
-      for (const hit of rule.checkCommand(exec.command, exec)) {
-        findings.push({
+      for (const hit of rule.checkCommand(text, exec)) {
+        out.push({
           ruleId: rule.id,
           severity: hit.severity ?? rule.severity,
           message: hit.message,
-          file: exec.file,
-          line: exec.line,
+          file,
+          line,
           executionId: exec.id,
           fix: rule.fix,
         });
       }
     }
     if (invisible) {
-      for (const hit of invisible.checkContent(exec.command, {
-        file: exec.file,
-        text: exec.command,
-        executionId: exec.id,
-      })) {
-        findings.push({
+      for (const hit of invisible.checkContent(text, { file, text, executionId: exec.id })) {
+        out.push({
           ruleId: invisible.id,
           severity: hit.severity ?? invisible.severity,
           message: `command contains ${hit.message}`,
-          file: exec.file,
-          line: exec.line,
+          file,
+          line,
           executionId: exec.id,
           fix: invisible.fix,
         });
+      }
+    }
+    return out;
+  };
+  const followCtx = { paths: new Set(paths), read };
+  for (const exec of executions) {
+    if (!exec.command || exec.kind === "context") continue;
+    findings.push(...checkCommand(exec.command, exec, exec.file, exec.line));
+    if (options.followScripts === false) continue;
+    const followed = new Set<string>();
+    for (const ref of referencedScripts(exec.command)) {
+      const script = resolveReference(ref, exec.file, followCtx);
+      if (!script) continue;
+      // Report each problem once per script (at its first line), not once per matching line.
+      for (const [line, text] of script.lines) {
+        for (const f of checkCommand(text, exec, script.file, line)) {
+          const key = `${f.file}\0${f.ruleId}\0${f.message}`;
+          if (followed.has(key)) continue;
+          followed.add(key);
+          findings.push(f);
+        }
       }
     }
   }
@@ -156,6 +179,8 @@ export function scan(source: FileSource, options: ScanOptions = {}): ScanReport 
   const seen = new Set<string>();
   const kept: Finding[] = [];
   const suppressed: Suppressed[] = [];
+  const inBaseline = options.baseline ? baselineMatcher(options.baseline) : () => false;
+  const baselineReason = `in baseline (${options.baseline?.file ?? "baseline"})`;
   for (const f of findings) {
     const override = config.severity[f.ruleId];
     if (override) f.severity = override;
@@ -164,6 +189,7 @@ export function scan(source: FileSource, options: ScanOptions = {}): ScanReport 
     seen.add(key);
     const ignore = matchIgnore(config, f);
     if (ignore) suppressed.push({ finding: f, reason: ignore.reason ?? `ignored in ${config.file ?? "config"}` });
+    else if (inBaseline(f)) suppressed.push({ finding: f, reason: baselineReason });
     else kept.push(f);
   }
   kept.sort(

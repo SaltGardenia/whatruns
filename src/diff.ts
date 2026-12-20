@@ -1,16 +1,14 @@
+import { type Baseline, findingIdentity } from "./baseline.ts";
 import type { WhatrunsConfig } from "./config.ts";
 import { type ScanOptions, scan } from "./scan.ts";
 import type { FileSource } from "./source.ts";
-import { type Finding, maxSeverity, type ScanReport, SEVERITIES, type Severity } from "./types.ts";
+import { maxSeverity, type ScanReport, SEVERITIES, type Severity } from "./types.ts";
 
-/** Identity of a finding that ignores line numbers, so moved code is not "new". */
-function findingIdentity(f: Finding): string {
-  return `${f.ruleId}\0${f.file}\0${f.message}\0${f.executionId ?? ""}`;
-}
-
-export interface DiffOptions extends Omit<ScanOptions, "config"> {
+export interface DiffOptions extends Omit<ScanOptions, "config" | "baseline"> {
   /** Config applied to both sides. Callers should load it from the *base* side. */
   config?: WhatrunsConfig;
+  /** Baseline applied to both sides. Callers should load it from the *base* side. */
+  baseline?: Baseline;
 }
 
 /**
