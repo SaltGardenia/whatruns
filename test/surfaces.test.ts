@@ -242,6 +242,34 @@ describe("surfaces", () => {
     expect(r.executions.map((e) => e.event)).toEqual(["mcp:servers"]);
   });
 
+  it("aider: lint, test and context files", () => {
+    const r = scanFiles({
+      ".aider.conf.yml": [
+        "lint-cmd: npm run lint",
+        "test-cmd: npm test",
+        "auto-test: true",
+        "read:",
+        "  - docs/guide.md",
+        "  - CONVENTIONS.md",
+      ].join("\n"),
+      "docs/guide.md": "Guide",
+      "CONVENTIONS.md": "Conventions",
+    });
+    expect(r.executions.map((e) => e.event).sort()).toEqual([
+      "lint",
+      "read:CONVENTIONS.md",
+      "read:docs/guide.md",
+      "test",
+    ]);
+    expect(r.executions.find((e) => e.event === "lint")?.command).toBe("npm run lint");
+    expect(r.executions.find((e) => e.event === "test")?.note).toContain("automatically");
+  });
+
+  it("aider: says when lint runs with auto-lint off", () => {
+    const r = scanFiles({ ".aider.conf.yml": "lint-cmd: npm run lint\nauto-lint: false\n" });
+    expect(r.executions[0]?.note).toContain("/lint");
+  });
+
   it("git: husky, lefthook, pre-commit", () => {
     const r = scanFiles({
       ".husky/pre-push": "#!/bin/sh\nnpm test\n",
