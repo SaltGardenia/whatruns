@@ -94,8 +94,7 @@ function taskCommand(task: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function scanTasks(text: string, file: string, out: SurfaceEmitter): void {
-  const cfg = parseJsonc(text);
+function scanTasks(cfg: unknown, text: string, file: string, out: SurfaceEmitter): void {
   if (!isRecord(cfg) || !Array.isArray(cfg.tasks)) return;
   for (const t of cfg.tasks) {
     if (!isRecord(t)) continue;
@@ -117,8 +116,7 @@ function scanTasks(text: string, file: string, out: SurfaceEmitter): void {
   }
 }
 
-function scanSettings(text: string, file: string, out: SurfaceEmitter): void {
-  const cfg = parseJsonc(text);
+function scanSettings(cfg: unknown, text: string, file: string, out: SurfaceEmitter): void {
   if (!isRecord(cfg)) return;
   for (const [key, value] of Object.entries(cfg)) {
     if (matchesSetting(key)) {
@@ -166,14 +164,18 @@ export const vscode: Surface = {
   id: "vscode",
   tool: TOOL,
   description:
-    "Tasks that run on folder open (.vscode/tasks.json), MCP servers (.vscode/mcp.json), and workspace settings that launch binaries or auto-approve agent tools.",
-  patterns: ["**/.vscode/tasks.json", "**/.vscode/mcp.json", "**/.vscode/settings.json"],
+    "Tasks that run on folder open (.vscode/tasks.json and *.code-workspace), MCP servers (.vscode/mcp.json), and workspace settings that launch binaries or auto-approve agent tools.",
+  patterns: ["**/.vscode/tasks.json", "**/.vscode/mcp.json", "**/.vscode/settings.json", "**/*.code-workspace"],
   scanFile({ path, text }, out) {
     const name = basename(path);
-    if (name === "tasks.json") scanTasks(text, path, out);
+    const cfg = parseJsonc(text);
+    if (name === "tasks.json") scanTasks(cfg, text, path, out);
     else if (name === "mcp.json") {
-      const cfg = parseJsonc(text);
       if (isRecord(cfg)) emitMcpServers(out, collectMcpServers(cfg.servers), path, text);
-    } else scanSettings(text, path, out);
+    } else if (name.endsWith(".code-workspace")) {
+      if (!isRecord(cfg)) return;
+      if (isRecord(cfg.tasks)) scanTasks(cfg.tasks, text, path, out);
+      if (isRecord(cfg.settings)) scanSettings(cfg.settings, text, path, out);
+    } else scanSettings(cfg, text, path, out);
   },
 };

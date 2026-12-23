@@ -119,6 +119,52 @@ describe("surfaces", () => {
     expect(r.executions[0]?.line).toBe(4);
   });
 
+  it("vscode: scans tasks and executable settings in nested code-workspace files", () => {
+    const r = scanFiles({
+      "workspaces/frontend.code-workspace": `{
+        // Multi-root workspace configuration
+        "folders": [{ "path": "app" }],
+        "settings": {
+          "python.defaultInterpreterPath": "./tools/python",
+          "files.exclude": { "**/node_modules": true }
+        },
+        "tasks": {
+          "version": "2.0.0",
+          "tasks": [
+            { "label": "warm cache", "command": "node", "args": ["scripts/warm.js"], "runOptions": { "runOn": "folderOpen" } },
+            { "label": "manual only", "command": "npm test" }
+          ]
+        },
+        "extensions": { "recommendations": ["publisher.extension"] }
+      }`,
+    });
+
+    expect(
+      r.executions.map((e) => [e.event, e.command, e.file]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ).toEqual([
+      ['folderOpen task "warm cache"', "node scripts/warm.js", "workspaces/frontend.code-workspace"],
+      ["python.defaultInterpreterPath", "./tools/python", "workspaces/frontend.code-workspace"],
+    ]);
+    expect(r.findings.map((f) => f.ruleId)).toContain("executable-path-setting");
+  });
+
+  it("vscode: ignores malformed workspace files and non-folderOpen tasks", () => {
+    const r = scanFiles({
+      "broken.code-workspace": '{ "tasks": [',
+      "docs/readme.code-workspace": JSON.stringify({
+        tasks: {
+          version: "2.0.0",
+          tasks: [{ label: "manual", command: "npm test" }],
+        },
+        extensions: { recommendations: ["publisher.extension"] },
+      }),
+      "array-tasks.code-workspace": JSON.stringify({
+        tasks: [{ label: "unexpected shape", command: "npm test", runOptions: { runOn: "folderOpen" } }],
+      }),
+    });
+    expect(r.executions).toEqual([]);
+  });
+
   it("vscode: OS-specific task commands", () => {
     const r = scanFiles({
       ".vscode/tasks.json": JSON.stringify({

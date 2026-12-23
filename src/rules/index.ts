@@ -110,7 +110,7 @@ export const CONFIG_RULES: RuleMeta[] = [
     title: "Editor runs a repository-controlled binary",
     severity: "medium",
     description:
-      "Workspace settings point an extension at an executable path (interpreter, linter, git, shell). Opening the folder in a trusted window runs that program.",
+      "Workspace settings point an extension at an executable path (interpreter, linter, git, shell). Opening the folder in a trusted window runs that program. In `.code-workspace` files, relative executable paths resolve from the workspace file's folder.",
     fix: "Remove the path override from workspace settings, or make sure it points to a trusted system binary.",
   },
 ];

@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Detect VS Code folder-open tasks and executable settings in `*.code-workspace` files.
 - `jetbrains` surface: startup tasks in `.idea/startup.xml` run when a trusted
   project opens (`on-open`), resolved against shared run configurations in
   `.idea/runConfigurations/`, `.run/*.run.xml` and a committed
