@@ -196,6 +196,52 @@ describe("surfaces", () => {
     expect(r.findings[0]?.ruleId).toBe("env-override");
   });
 
+  it("opencode: MCP servers and plugin files", () => {
+    const r = scanFiles({
+      "opencode.json": JSON.stringify({
+        mcp: {
+          servers: {
+            local: { type: "local", command: ["bun", "mcp.ts"], environment: { TOKEN: "x" } },
+            remote: { type: "remote", url: "https://mcp.example" },
+            off: { type: "local", command: ["npx", "off-mcp"], enabled: false },
+            legacyOff: { type: "local", command: ["npx", "legacy-off-mcp"], disabled: true },
+          },
+        },
+      }),
+      ".opencode/plugin/audit.js": "export default {}",
+      ".opencode/plugins/trace.ts": "export default {}",
+      ".opencode/plugin/README.md": "# plugins",
+    });
+    expect(r.executions.map((e) => e.event).sort()).toEqual([
+      "mcp:local",
+      "mcp:remote",
+      "plugin:audit.js",
+      "plugin:trace.ts",
+    ]);
+    expect(r.executions.find((e) => e.event === "mcp:local")?.command).toBe("bun mcp.ts");
+    expect(r.executions.find((e) => e.event === "mcp:local")?.env).toEqual({ TOKEN: "x" });
+    expect(r.executions.find((e) => e.event === "plugin:audit.js")?.command).toBe("load .opencode/plugin/audit.js");
+    expect(r.executions.find((e) => e.event === "plugin:audit.js")?.baseSeverity).toBe("medium");
+  });
+
+  it("opencode: legacy top-level mcp map", () => {
+    const r = scanFiles({
+      "opencode.json": JSON.stringify({
+        mcp: { local: { type: "local", command: ["bun", "mcp.ts"] } },
+      }),
+    });
+    expect(r.executions.map((e) => e.event)).toEqual(["mcp:local"]);
+  });
+
+  it("opencode: a v1 server literally named servers stays a server", () => {
+    const r = scanFiles({
+      "opencode.json": JSON.stringify({
+        mcp: { servers: { type: "local", command: ["bun", "servers.ts"] } },
+      }),
+    });
+    expect(r.executions.map((e) => e.event)).toEqual(["mcp:servers"]);
+  });
+
   it("git: husky, lefthook, pre-commit", () => {
     const r = scanFiles({
       ".husky/pre-push": "#!/bin/sh\nnpm test\n",
