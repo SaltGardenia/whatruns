@@ -187,6 +187,15 @@ describe("surfaces", () => {
     expect(r.executions.map((e) => e.event)).toEqual(["mcp:local"]);
   });
 
+  it("opencode: a v1 server literally named servers stays a server", () => {
+    const r = scanFiles({
+      "opencode.json": JSON.stringify({
+        mcp: { servers: { type: "local", command: ["bun", "servers.ts"] } },
+      }),
+    });
+    expect(r.executions.map((e) => e.event)).toEqual(["mcp:servers"]);
+  });
+
   it("git: husky, lefthook, pre-commit", () => {
     const r = scanFiles({
       ".husky/pre-push": "#!/bin/sh\nnpm test\n",
