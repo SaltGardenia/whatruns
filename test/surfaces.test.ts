@@ -270,6 +270,31 @@ describe("surfaces", () => {
     expect(r.executions[0]?.note).toContain("/lint");
   });
 
+  it("aider: each lint command in a list is a separate execution point", () => {
+    const r = scanFiles({
+      ".aider.conf.yml": [
+        "lint-cmd:",
+        '  - "python: flake8 --select=E9"',
+        '  - "make lint"',
+        '  - "javascript: npm run lint"',
+      ].join("\n"),
+    });
+    expect(r.executions.map((e) => e.event)).toEqual(["lint:python", "lint", "lint:javascript"]);
+    expect(r.executions.map((e) => e.command)).toEqual(["flake8 --select=E9", "make lint", "npm run lint"]);
+    expect(r.executions.map((e) => e.line)).toEqual([2, 3, 4]);
+  });
+
+  it("aider: strips the language prefix from a single lint command", () => {
+    const r = scanFiles({ ".aider.conf.yml": 'lint-cmd: "python: flake8"\n' });
+    expect(r.executions[0]?.event).toBe("lint:python");
+    expect(r.executions[0]?.command).toBe("flake8");
+  });
+
+  it("aider: a bare CONVENTIONS.md is not loaded without read:", () => {
+    const r = scanFiles({ "CONVENTIONS.md": "Conventions" });
+    expect(r.executions).toEqual([]);
+  });
+
   it("git: husky, lefthook, pre-commit", () => {
     const r = scanFiles({
       ".husky/pre-push": "#!/bin/sh\nnpm test\n",
