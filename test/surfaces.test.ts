@@ -290,6 +290,20 @@ describe("surfaces", () => {
     expect(r.executions[0]?.command).toBe("flake8");
   });
 
+  it("aider: read: cannot escape the repository", () => {
+    const r = scanFiles({
+      ".aider.conf.yml": [
+        "read:",
+        "  - ../outside.md",
+        "  - /etc/hosts",
+        "  - ~/notes.md",
+        "  - docs/../docs/guide.md",
+      ].join("\n"),
+      "docs/guide.md": "Guide",
+    });
+    expect(r.executions.map((e) => e.event)).toEqual(["read:docs/guide.md"]);
+  });
+
   it("aider: a bare CONVENTIONS.md is not loaded without read:", () => {
     const r = scanFiles({ "CONVENTIONS.md": "Conventions" });
     expect(r.executions).toEqual([]);

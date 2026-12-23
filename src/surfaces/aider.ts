@@ -1,3 +1,4 @@
+import { normalizeRepoPath } from "../follow.ts";
 import type { Surface } from "../types.ts";
 import { asString, asStringArray, isRecord, lineOf, parseYaml } from "../util/parse.ts";
 import { emitContextFile } from "./common.ts";
@@ -76,15 +77,20 @@ export const aider: Surface = {
   },
   scanTree(tree, out) {
     const emitted = new Set<string>();
+    const paths = new Set(tree.paths);
     const configPath = tree.paths.find((p) => CONFIG_FILES.has(p));
     if (configPath) {
       const cfg = parseYaml(tree.read(configPath) ?? "");
       if (isRecord(cfg)) {
         for (const file of readPaths(cfg.read)) {
-          const text = tree.read(file);
-          if (text === undefined || emitted.has(file)) continue;
-          emitted.add(file);
-          emitContextFile(out, file, text, `read:${file}`);
+          // `read:` comes from the scanned repository. Keep it inside the tree: a path that is
+          // absolute, starts at `~`, or climbs out with `..` must never be read.
+          const rel = normalizeRepoPath(file);
+          if (!rel || !paths.has(rel) || emitted.has(rel)) continue;
+          const text = tree.read(rel);
+          if (text === undefined) continue;
+          emitted.add(rel);
+          emitContextFile(out, rel, text, `read:${rel}`);
         }
       }
     }
